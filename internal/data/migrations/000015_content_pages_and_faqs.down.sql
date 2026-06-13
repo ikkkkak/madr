@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS faqs;
+DROP TABLE IF EXISTS content_pages;
+

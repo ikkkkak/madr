@@ -1,0 +1,43 @@
+-- Drop triggers first
+DROP TRIGGER IF EXISTS banners_updated_at ON banners;
+DROP TRIGGER IF EXISTS gift_options_updated_at ON gift_options;
+DROP TRIGGER IF EXISTS discount_codes_updated_at ON discount_codes;
+DROP TRIGGER IF EXISTS orders_updated_at ON orders;
+DROP TRIGGER IF EXISTS cart_items_updated_at ON cart_items;
+DROP TRIGGER IF EXISTS carts_updated_at ON carts;
+DROP TRIGGER IF EXISTS product_variants_updated_at ON product_variants;
+DROP TRIGGER IF EXISTS products_updated_at ON products;
+DROP TRIGGER IF EXISTS ingredients_updated_at ON ingredients;
+DROP TRIGGER IF EXISTS delivery_providers_updated_at ON delivery_providers;
+DROP TRIGGER IF EXISTS cities_zones_updated_at ON cities_zones;
+DROP TRIGGER IF EXISTS addresses_updated_at ON addresses;
+DROP TRIGGER IF EXISTS users_updated_at ON users;
+DROP TRIGGER IF EXISTS roles_updated_at ON roles;
+DROP FUNCTION IF EXISTS set_updated_at();
+
+-- Drop tables in reverse dependency order
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS favorites;
+DROP TABLE IF EXISTS banners;
+DROP TABLE IF EXISTS payment_transactions;
+DROP TABLE IF EXISTS shipment_events;
+DROP TABLE IF EXISTS order_events;
+DROP TABLE IF EXISTS engraving_requests;
+DROP TABLE IF EXISTS order_items;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS cart_items;
+DROP TABLE IF EXISTS carts;
+DROP TABLE IF EXISTS discount_codes;
+DROP TABLE IF EXISTS gift_options;
+DROP TABLE IF EXISTS product_ingredients;
+DROP TABLE IF EXISTS product_images;
+DROP TABLE IF EXISTS product_variants;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS ingredients;
+DROP TABLE IF EXISTS product_types;
+DROP TABLE IF EXISTS delivery_providers;
+DROP TABLE IF EXISTS cities_zones;
+DROP TABLE IF EXISTS addresses;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS roles;

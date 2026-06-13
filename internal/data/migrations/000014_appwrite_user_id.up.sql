@@ -1,0 +1,5 @@
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS appwrite_user_id TEXT UNIQUE;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE users TO maisonadrar;
+

@@ -1,0 +1,33 @@
+replicaCount: 1
+
+image:
+  repository: maisonadrar-api
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+config:
+  env: production
+  httpPort: "8080"
+  # Set via --set or secrets
+  databaseUrl: ""
+  redisUrl: ""
+  jwtSecret: ""
+  freeShippingThresholdCents: "500000"
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80

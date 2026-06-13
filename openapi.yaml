@@ -1,0 +1,348 @@
+openapi: 3.0.3
+info:
+  title: Maison Adrar API
+  version: 1.0.0
+  description: REST API for Maison Adrar perfume app and admin.
+
+servers:
+  - url: http://localhost:8080
+    description: Local
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+
+  /v1/auth/register:
+    post:
+      summary: Register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Returns access_token, refresh_token, expires_in
+        '400': { description: Bad request }
+        '409': { description: User exists }
+
+  /v1/auth/login:
+    post:
+      summary: Login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                email: { type: string }
+                phone: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Returns access_token, refresh_token, expires_in
+        '401': { description: Invalid credentials }
+
+  /v1/auth/refresh:
+    post:
+      summary: Refresh access token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { description: New access_token }
+        '401': { description: Invalid refresh token }
+
+  /v1/products:
+    get:
+      summary: List products
+      parameters:
+        - name: product_type_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: gender
+          in: query
+          schema: { type: string, enum: [men, women, unisex] }
+        - name: min_price
+          in: query
+          schema: { type: integer }
+        - name: max_price
+          in: query
+          schema: { type: integer }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: { products: [], total: number }
+
+  /v1/products/{slug}:
+    get:
+      summary: Get product by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: product + variants }
+        '404': { description: Not found }
+
+  /v1/cart:
+    get:
+      summary: Get cart (JWT)
+      security: [bearerAuth]
+      responses:
+        '200': { description: cart + items }
+        '401': { description: Unauthorized }
+
+  /v1/cart/items:
+    post:
+      summary: Add cart item (JWT)
+      security: [bearerAuth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_variant_id, quantity]
+              properties:
+                product_variant_id: { type: string, format: uuid }
+                quantity: { type: integer, minimum: 1 }
+                engraving_text: { type: string }
+      responses:
+        '200': { description: OK }
+        '400': { description: Bad request }
+        '401': { description: Unauthorized }
+
+  /v1/cart/items/{id}:
+    put:
+      summary: Update cart item (JWT)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quantity: { type: integer }
+                engraving_text: { type: string }
+      responses:
+        '200': { description: OK }
+        '401': { description: Unauthorized }
+    delete:
+      summary: Remove cart item (JWT)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: OK }
+        '401': { description: Unauthorized }
+
+  /v1/checkout:
+    post:
+      summary: Checkout (JWT). Creates order and returns payment_intent.
+      security: [bearerAuth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shipping_city, shipping_address_line1]
+              properties:
+                shipping_city: { type: string }
+                shipping_address_line1: { type: string }
+                shipping_address_line2: { type: string }
+                discount_code: { type: string }
+                payment_method: { type: string, default: mock }
+      responses:
+        '200':
+          description: { order: Order, payment_intent?: PaymentIntent }
+        '400': { description: Bad request (e.g. empty cart) }
+        '401': { description: Unauthorized }
+
+  /v1/orders:
+    get:
+      summary: List my orders (JWT)
+      security: [bearerAuth]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer }
+        - name: offset
+          in: query
+          schema: { type: integer }
+      responses:
+        '200': { description: orders: [] }
+        '401': { description: Unauthorized }
+
+  /v1/orders/{id}:
+    get:
+      summary: Get order (JWT)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: order + items }
+        '404': { description: Not found }
+        '401': { description: Unauthorized }
+
+  /v1/orders/{id}/ticket:
+    post:
+      summary: Upload ticket URL for order (JWT, e.g. 1er Classe)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket_url]
+              properties:
+                ticket_url: { type: string, format: uri }
+      responses:
+        '200': { description: OK }
+        '401': { description: Unauthorized }
+
+  /v1/admin/orders:
+    get:
+      summary: List orders (admin)
+      security: [bearerAuth]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+        - name: offset
+          in: query
+          schema: { type: integer }
+      responses:
+        '200': { description: orders: [] }
+        '403': { description: Forbidden }
+
+  /v1/admin/orders/{id}/validate:
+    put:
+      summary: Validate order (admin)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: order }
+        '403': { description: Forbidden }
+
+  /v1/admin/orders/{id}/ticket:
+    post:
+      summary: Upload ticket URL (admin)
+      security: [bearerAuth]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket_url]
+              properties:
+                ticket_url: { type: string }
+      responses:
+        '200': { description: order }
+        '403': { description: Forbidden }
+
+  /v1/admin/products:
+    post:
+      summary: Create product (admin)
+      security: [bearerAuth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug, base_price_cents]
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                description: { type: string }
+                product_type_id: { type: string, format: uuid }
+                gender: { type: string }
+                base_price_cents: { type: integer }
+                currency: { type: string }
+                available_qty: { type: integer }
+                gravure_enabled: { type: boolean }
+                is_active: { type: boolean }
+                sku: { type: string }
+      responses:
+        '200': { description: product }
+        '403': { description: Forbidden }
+
+  /v1/admin/discounts:
+    post:
+      summary: Create discount code (admin)
+      security: [bearerAuth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, type, value, valid_from, valid_to]
+              properties:
+                code: { type: string }
+                type: { type: string, enum: [percentage, fixed] }
+                value: { type: integer }
+                min_order_cents: { type: integer }
+                max_uses: { type: integer }
+                valid_from: { type: string, format: date-time }
+                valid_to: { type: string, format: date-time }
+      responses:
+        '200': { description: discount }
+        '403': { description: Forbidden }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

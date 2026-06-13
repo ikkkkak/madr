@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, mvp]
+  pull_request:
+    branches: [main, master, mvp]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: maisonadrar
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Cache go modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            maison-adrar-server
+          key: ${{ runner.os }}-go-${{ hashFiles('maison-adrar-server/go.sum') }}
+
+      - name: Download dependencies
+        working-directory: maison-adrar-server
+        run: go mod download
+
+      - name: Run migrations
+        working-directory: maison-adrar-server
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/maisonadrar?sslmode=disable
+        run: |
+          psql "$DATABASE_URL" -f internal/data/migrations/000001_init_schema.up.sql
+          psql "$DATABASE_URL" -f internal/data/migrations/000002_seed_data.up.sql || true
+
+      - name: Run tests
+        working-directory: maison-adrar-server
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/maisonadrar?sslmode=disable
+          JWT_SECRET: test-secret
+        run: go test -v -count=1 ./internal/biz/...
+
+      - name: Build
+        working-directory: maison-adrar-server
+        run: go build -o maisonadrar-api ./cmd/maisonadrar-api
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v5
+        with:
+          context: maison-adrar-server
+          file: maison-adrar-server/Dockerfile
+          push: false
+          tags: maisonadrar-api:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

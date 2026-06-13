@@ -1,0 +1,1 @@
+-- Intentionally empty: revoking broad grants could break production.
