@@ -7,7 +7,7 @@ RUN go mod download
 
 COPY . .
 
-RUN go build -o server ./cmd/maisonadrar-api
+RUN CGO_ENABLED=0 GOOS=linux go build -o server ./cmd/maisonadrar-api
 
 FROM alpine:latest
 
