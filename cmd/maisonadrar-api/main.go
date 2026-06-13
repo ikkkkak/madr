@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/maison-adrar/maison-adrar-server/internal/api"
 	v1 "github.com/maison-adrar/maison-adrar-server/internal/api/v1"
@@ -22,26 +23,40 @@ import (
 
 func main() {
 	config.LoadDotenv()
+
 	cfg := config.Load()
 	ctx := context.Background()
 
+	log.Println("====================================")
+	log.Println("Maison Adrar API Starting")
+	log.Println("====================================")
+
 	database, err := db.NewDB(ctx, cfg.DBDSN)
 	if err != nil {
-		log.Printf("db init failed (continuing for /health): %v", err)
+		log.Printf("DB initialization failed (continuing): %v", err)
 		database = nil
 	}
+
 	if database != nil {
 		defer database.Close()
 	}
 
 	st := store.NewStore(database)
-	shippingSvc := biz.NewShippingService(st, cfg.FreeShippingThresholdCents)
+
+	shippingSvc := biz.NewShippingService(
+		st,
+		cfg.FreeShippingThresholdCents,
+	)
 
 	awClient := appwrite.NewClient(
 		cfg.AppwriteEndpoint,
 		cfg.AppwriteProjectID,
 		cfg.AppwriteAPIKey,
 	)
+
+	if cfg.AppwriteProjectID == "" {
+		log.Println("WARNING: APPWRITE_PROJECT_ID is empty")
+	}
 
 	paymentRegistry := payments.NewRegistry("mock")
 	paymentRegistry.Register("mock", &mock.MockProvider{})
@@ -50,7 +65,12 @@ func main() {
 		Registry: paymentRegistry,
 	}
 
-	orderSvc := biz.NewOrderService(st, shippingSvc, paymentAdapter)
+	orderSvc := biz.NewOrderService(
+		st,
+		shippingSvc,
+		paymentAdapter,
+	)
+
 	cartSvc := biz.NewCartService(st)
 
 	srv := &api.Server{
@@ -61,80 +81,115 @@ func main() {
 			RefreshTTL: cfg.JWTRefreshTTL,
 			Appwrite:   awClient,
 		},
+
 		Products: &v1.ProductsHandler{
 			Store: st,
 		},
+
 		Cart: &v1.CartHandler{
 			CartService: cartSvc,
 		},
+
 		Checkout: &v1.CheckoutHandler{
 			OrderService: orderSvc,
 		},
+
 		Orders: &v1.OrdersHandler{
 			Store: st,
 		},
+
 		Addresses: &v1.AddressesHandler{
 			Store: st,
 		},
+
 		UsersMe: &v1.UsersMeHandler{
 			Store: st,
 		},
+
 		PaymentMethods: &v1.PaymentMethodsHandler{
 			Store: st,
 		},
+
 		Notifications: &v1.NotificationSubsHandler{
 			Store: st,
 		},
+
 		Favorites: &v1.FavoritesHandler{
 			Store: st,
 		},
+
 		Admin: &v1.AdminHandler{
 			Store: st,
 		},
+
 		Content: &v1.ContentHandler{
 			Store: st,
 		},
+
 		Uploads: &v1.UploadsHandler{
 			CloudName: cfg.CloudinaryCloudName,
 			APIKey:    cfg.CloudinaryAPIKey,
 			APISecret: cfg.CloudinaryAPISecret,
 			Folder:    cfg.CloudinaryFolder,
 		},
+
 		JWTSecret: cfg.JWTSecret,
 		Appwrite:  awClient,
 	}
 
 	router := api.NewRouter(srv)
 
-	// IMPORTANT FOR DOKPLOY
+	// Dokploy / Railway / Render / Local support
 	port := os.Getenv("PORT")
+
 	if port == "" {
 		port = cfg.HTTPPort
 	}
+
 	if port == "" {
-		port = "8080"
+		port = "4000"
 	}
 
-	log.Printf("Starting server on port %s", port)
+	log.Printf("PORT=%s", port)
+	log.Printf("DB Configured=%v", cfg.DBDSN != "")
+	log.Printf("JWT Configured=%v", cfg.JWTSecret != "")
+	log.Printf("Appwrite Configured=%v", cfg.AppwriteProjectID != "")
 
 	httpSrv := &http.Server{
-		Addr:    ":" + port,
+		Addr:    "0.0.0.0:" + port,
 		Handler: router,
 	}
 
 	go func() {
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("http server error: %v", err)
+		log.Printf("Listening on 0.0.0.0:%s", port)
+
+		if err := httpSrv.ListenAndServe(); err != nil &&
+			err != http.ErrServerClosed {
+			log.Fatalf("HTTP server crashed: %v", err)
 		}
 	}()
 
 	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	signal.Notify(
+		quit,
+		syscall.SIGINT,
+		syscall.SIGTERM,
+	)
+
 	<-quit
 
-	log.Println("Shutting down server...")
+	log.Println("Shutdown signal received")
 
-	if err := httpSrv.Shutdown(ctx); err != nil {
-		log.Fatalf("shutdown failed: %v", err)
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		10*time.Second,
+	)
+	defer cancel()
+
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		log.Fatalf("Shutdown failed: %v", err)
 	}
+
+	log.Println("Server stopped successfully")
 }
